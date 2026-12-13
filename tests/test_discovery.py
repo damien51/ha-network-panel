@@ -199,6 +199,60 @@ async def test_dns_speed_and_proxy(hass: HomeAssistant):
     assert inv.box is None
 
 
+async def test_nextdns_discovery(hass: HomeAssistant):
+    nextdns = _entry(hass, "nextdns", "Maison")
+    dev = _device(hass, nextdns, "ndns", "Maison", manufacturer="NextDNS Inc.")
+    diag = er.EntityCategory.DIAGNOSTIC
+    config = er.EntityCategory.CONFIG
+
+    def sensor(key: str) -> str:
+        return _entity(hass, nextdns, dev, "sensor", f"maison_{key}", key=key, category=diag)
+
+    def switch(key: str) -> str:
+        return _entity(hass, nextdns, dev, "switch", f"maison_{key}", key=key, category=config)
+
+    # Registered in the integration's order: the protocols' counts and ratios come before the ones the panel shows
+    queries = sensor("all_queries")
+    blocked = sensor("blocked_queries")
+    relayed = sensor("relayed_queries")
+    ratio = sensor("blocked_queries_ratio")
+    sensor("doh_queries")
+    sensor("tcp_queries")
+    doh_ratio = sensor("doh_queries_ratio")
+    encrypted_ratio = sensor("encrypted_queries_ratio")
+    block_page = switch("block_page")
+    ai = switch("ai_threat_detection")
+    csam = switch("block_csam")
+    switch("block_youtube")
+    safesearch = switch("safesearch")
+    clear_logs = _entity(hass, nextdns, dev, "button", "maison_clear_logs", key="clear_logs", category=config)
+
+    inv = async_inventory(hass)
+    assert inv.dns is not None
+    assert inv.dns["platform"] == "nextdns"
+    assert inv.dns["entities"]["queries"] == queries
+    assert inv.dns["entities"]["blocked"] == blocked
+    assert inv.dns["entities"]["ratio"] == ratio
+    # Its chosen details in their order, not the protocols' counts
+    assert inv.dns["details"] == [relayed, encrypted_ratio, doh_ratio]
+    # Its security block_* switches stay, its parental ones go
+    assert inv.dns["switches"] == [block_page, ai, csam, safesearch]
+    assert inv.dns["buttons"] == [clear_logs]
+
+
+async def test_nextdns_ratio_slot_is_the_blocked_ratio(hass: HomeAssistant):
+    nextdns = _entry(hass, "nextdns", "Maison")
+    dev = _device(hass, nextdns, "ndns", "Maison", manufacturer="NextDNS Inc.")
+    diag = er.EntityCategory.DIAGNOSTIC
+    _entity(hass, nextdns, dev, "sensor", "maison_doh_queries_ratio", key="doh_queries_ratio", category=diag)
+    ratio = _entity(
+        hass, nextdns, dev, "sensor", "maison_blocked_queries_ratio", key="blocked_queries_ratio", category=diag
+    )
+
+    inv = async_inventory(hass)
+    assert inv.dns["entities"]["ratio"] == ratio
+
+
 async def test_openwrt_ubus_keeps_its_nodes(hass: HomeAssistant):
     ubus = _entry(hass, "openwrt_ubus", "OpenWrt")
     node = _device(hass, ubus, "node", "Main router", "Linksys E8450", "OpenWrt")

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 - 2026-12-13
+
+### Features
+- **DNS: NextDNS** ([built-in integration](https://www.home-assistant.io/integrations/nextdns/)) is a new DNS filter source: all queries, blocked queries and blocked ratio (matched by translation key, whatever the language), its relayed queries and encrypted, validated, IPv6 and per-protocol ratios as details, its security and privacy settings as chips (the per-app and per-category parental blocks are left out), and its buttons. NextDNS has no master switch, so no protection pill nor « protection off » alert is shown for it (#33).
+
+### Fixes
+- The DNS line of the overview no longer says « protection on » when the filter has no switch to tell; percentages in the DNS details now carry their « % ».
+
 ## 1.7.0 - 2026-12-13
 
 ### Features

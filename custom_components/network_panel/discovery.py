@@ -111,9 +111,36 @@ SLOTS: dict[str, tuple[str, str | None, re.Pattern[str]]] = {
 FAN_RE = re.compile(r"fan", re.IGNORECASE)
 WIFI_RE = re.compile(r"wi-?fi|wlan|ssid|guest", re.IGNORECASE)
 PORT_RE = re.compile(r"port[ _-]?(\d{1,2})(?!\d)", re.IGNORECASE)
+# NextDNS: its block_* switches are mostly parental controls per app or category (disabled by default); these ones are
+# security and privacy settings, kept with the other switches
+NEXTDNS_SECURITY_BLOCKS = {
+    "block_page",
+    "block_csam",
+    "block_ddns",
+    "block_nrd",
+    "block_parked_domains",
+    "block_data_drop_services",
+    "block_decentralized_web_gateways",
+    "block_free_hosting_domains",
+    "block_residential_hosting",
+    "block_tunneling_endpoints",
+    "block_disguised_trackers",
+    "block_bypass_methods",
+}
+# NextDNS: all its counters are diagnostic; the details shown, in this order (the query protocols' counts left out)
+NEXTDNS_DETAILS = (
+    "relayed_queries",
+    "encrypted_queries_ratio",
+    "validated_queries_ratio",
+    "ipv6_queries_ratio",
+    "doh_queries_ratio",
+    "doh3_queries_ratio",
+    "dot_queries_ratio",
+    "doq_queries_ratio",
+)
 DNS_SLOTS = {
-    "queries": re.compile(r"^(dns_)?queries(_today)?$|dns_queries_today|^dns_queries$", re.IGNORECASE),
-    "blocked": re.compile(r"dns_queries_blocked$|ads_blocked(_today)?$", re.IGNORECASE),
+    "queries": re.compile(r"^(dns_)?queries(_today)?$|dns_queries_today|^dns_queries$|^all_queries$", re.IGNORECASE),
+    "blocked": re.compile(r"dns_queries_blocked$|ads_blocked(_today)?$|^blocked_queries$", re.IGNORECASE),
     "ratio": re.compile(r"ratio|percentage|percent", re.IGNORECASE),
     "speed": re.compile(r"processing|average|speed|response", re.IGNORECASE),
     "clients": re.compile(r"clients", re.IGNORECASE),
@@ -332,6 +359,20 @@ def _first(entities: list[er.RegistryEntry], domain: str, slots: dict[str, re.Pa
     return found
 
 
+def _nextdns(entities: list[er.RegistryEntry], slots: dict[str, str]) -> tuple[list[str], list[str]]:
+    """NextDNS: its blocked ratio in the ratio slot, its switches without the parental ones, its chosen details."""
+    sensors = {_key(e): e.entity_id for e in entities if e.domain == "sensor"}
+    if "blocked_queries_ratio" in sensors:
+        slots["ratio"] = sensors["blocked_queries_ratio"]
+    switches = [
+        e.entity_id
+        for e in entities
+        if e.domain == "switch" and (not _key(e).startswith("block_") or _key(e) in NEXTDNS_SECURITY_BLOCKS)
+    ]
+    details = [sensors[k] for k in NEXTDNS_DETAILS if k in sensors and sensors[k] not in slots.values()]
+    return switches, details
+
+
 # Reverse Proxy (juju35/ha-reverse-proxy): the proxy's counters, and per rule domain its upstream check (a problem
 # sensor, on when an upstream is offline), its certificate's expiry (timestamp) and its expiring flag.
 PROXY_SUMMARY = {
@@ -479,18 +520,22 @@ def async_inventory(hass: HomeAssistant) -> Inventory:
             if platform in DNS_PLATFORMS:
                 if inv.dns is None:
                     dns_slots = _first(entry_entities, "sensor", DNS_SLOTS)
+                    dns_switches = [e.entity_id for e in entry_entities if e.domain == "switch"]
+                    dns_details = [
+                        e.entity_id
+                        for e in entry_entities
+                        if e.domain == "sensor" and e.entity_id not in dns_slots.values() and not e.entity_category
+                    ][:8]
+                    if platform == "nextdns":
+                        dns_switches, dns_details = _nextdns(entry_entities, dns_slots)
                     inv.dns = {
                         "platform": platform,
                         "title": entry.title,
                         "entities": dns_slots,
-                        "switches": [e.entity_id for e in entry_entities if e.domain == "switch"],
+                        "switches": dns_switches,
                         # The other counters (parental, safe browsing, rules, clients…), its buttons (refresh the
                         # filters) and pending updates, as ha-dns-filter-card shows them
-                        "details": [
-                            e.entity_id
-                            for e in entry_entities
-                            if e.domain == "sensor" and e.entity_id not in dns_slots.values() and not e.entity_category
-                        ][:8],
+                        "details": dns_details,
                         "buttons": [e.entity_id for e in entry_entities if e.domain == "button"],
                         "updates": [e.entity_id for e in entry_entities if e.domain == "update"],
                     }

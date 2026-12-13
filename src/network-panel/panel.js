@@ -41,7 +41,7 @@ export const NETWORK_SOURCE_NAMES = {
   huawei_lte: "Huawei LTE", starlink: "Starlink", swisscom: "Swisscom Internet-Box", sagemcom_fast: "Sagemcom F@st", zte_hyperbox: "ZTE Hyperbox",
   unifi: "UniFi Network", tplink_omada: "TP-Link Omada", tplink_deco: "TP-Link Deco", opnsense: "OPNsense", pfsense: "pfSense",
   asuswrt: "ASUSWRT", netgear: "NETGEAR", mikrotik: "MikroTik", keenetic_ndms2: "Keenetic", firewalla: "Firewalla", openwrt: "OpenWrt",
-  luci: "OpenWrt (LuCI)", ubus: "OpenWrt (ubus)", openwrt_ubus: "OpenWrt (openwrt_ubus)", eero: "eero", glinet: "GL.iNet", unifi_insights: "UniFi Insights", adguard: "AdGuard Home", pi_hole: "Pi-hole",
+  luci: "OpenWrt (LuCI)", ubus: "OpenWrt (ubus)", openwrt_ubus: "OpenWrt (openwrt_ubus)", eero: "eero", glinet: "GL.iNet", unifi_insights: "UniFi Insights", adguard: "AdGuard Home", pi_hole: "Pi-hole", nextdns: "NextDNS",
   speedtestdotnet: "Speedtest.net", speedtestdotcom: "Speedtest.net", fastdotcom: "Fast.com", reverse_proxy: "Reverse Proxy", nginx_proxy_manager: "Nginx Proxy Manager", npm: "Nginx Proxy Manager",
 };
 
@@ -662,7 +662,7 @@ export class NetworkPanel extends HTMLElement {
 
   _dnsProtected() {
     const dns = this._inv.dns;
-    if (!dns?.switches.length) return null;
+    if (!dns?.switches.length || dns.platform === "nextdns") return null;
     return networkOn(this._st(dns.switches[0]));
   }
 

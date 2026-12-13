@@ -231,7 +231,7 @@ Object.assign(NetworkPanel.prototype, {
       const prot = this._dnsProtected();
       const q = networkValue(this._st(inv.dns.entities.queries));
       const r = networkValue(this._st(inv.dns.entities.ratio));
-      rows.push([prot === false ? "warn" : "ok", `<b>${networkEsc(inv.dns.title)}</b> · ${networkEsc(this._t(prot === false ? "protection_off" : "protection_on"))}`, [q !== null ? networkNum(lang, q) : "", r !== null ? `${networkNum(lang, r, 0)} %` : ""].filter(Boolean).join(" · "), "dns"]);
+      rows.push([prot === false ? "warn" : "ok", `<b>${networkEsc(inv.dns.title)}</b>${prot === null ? "" : ` · ${networkEsc(this._t(prot ? "protection_on" : "protection_off"))}`}`, [q !== null ? networkNum(lang, q) : "", r !== null ? `${networkNum(lang, r, 0)} %` : ""].filter(Boolean).join(" · "), "dns"]);
     }
     if (inv.proxy) {
       const c = this._proxyCounts(this._proxyHosts());
@@ -420,7 +420,7 @@ Object.assign(NetworkPanel.prototype, {
         const st = this._st(id);
         if (!st || st.state === "unknown") return "";
         const v = networkValue(st);
-        return `<button class="arow" data-act="more" data-arg="${networkEsc(id)}"><span class="grow">${networkEsc(networkName(st, this).replace(dns.title, "").trim() || networkName(st, this))}</span><b>${networkEsc(v !== null ? networkNum(lang, v, 1) : st.state)}</b></button>`;
+        return `<button class="arow" data-act="more" data-arg="${networkEsc(id)}"><span class="grow">${networkEsc(networkName(st, this).replace(dns.title, "").trim() || networkName(st, this))}</span><b>${networkEsc(v !== null ? `${networkNum(lang, v, 1)}${st.attributes?.unit_of_measurement === "%" ? " %" : ""}` : st.state)}</b></button>`;
       })
       .join("");
     const updates = (dns.updates || [])
