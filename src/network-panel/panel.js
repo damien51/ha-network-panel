@@ -223,6 +223,48 @@ export const networkDailyPeaks = (points, days, now = Date.now()) => {
   return out;
 };
 
+// Insights and UniFi Network can register the same hardware under different HA ids.
+// Match only unique hardware addresses, and keep opaque graph ids local to each site.
+export function networkTopology(inv, devices, snapshots) {
+  const gear = [...inv.switches, ...inv.routers].filter(d => ["unifi", "unifi_insights"].includes(d.platform));
+  const macs = id => (devices?.[id]?.connections || []).filter(([type]) => type === "mac")
+    .map(([, value]) => value.toLowerCase().replace(/[:-]/g, "")).filter(m => /^[0-9a-f]{12}$/.test(m));
+  const index = new Map();
+  for (const d of gear) for (const mac of macs(d.id)) index.set(mac, index.has(mac) ? null : d);
+  const parents = new Map(), gateways = new Set();
+  for (const site of snapshots) {
+    if (site.status === "unavailable") continue;
+    const local = new Map();
+    for (const n of site.nodes || []) {
+      if (!n.ha_device_id || ["client", "wan"].includes(n.kind)) continue;
+      const matches = new Set(macs(n.ha_device_id).map(m => index.get(m)).filter(Boolean));
+      const d = gear.find(d => d.id === n.ha_device_id) || (matches.size === 1 && [...matches][0]);
+      if (!d) continue;
+      local.set(n.id, d);
+      if (n.kind === "gateway") gateways.add(d);
+    }
+    for (const edge of site.edges || []) {
+      const child = local.get(edge.source), parent = local.get(edge.target);
+      if (!child || !parent || child === parent || gateways.has(child)) continue;
+      parents.set(child, parents.has(child) && parents.get(child) !== parent ? null : parent);
+    }
+  }
+  for (const [child, parent] of parents) {
+    const seen = new Set([child]);
+    let p = parent;
+    while (p && !seen.has(p)) { seen.add(p); p = parents.get(p); }
+    if (p || !parent || gateways.has(child)) parents.delete(child);
+  }
+  if (!parents.size) return null;
+  const children = new Map();
+  for (const [child, parent] of parents) {
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(child);
+  }
+  const gateway = [...gateways].find(d => children.has(d));
+  return { gateway, children, parents };
+}
+
 export class NetworkPanel extends HTMLElement {
   constructor() {
     super();
@@ -289,6 +331,7 @@ export class NetworkPanel extends HTMLElement {
     this._err = null;
     try {
       this._inv = await this._hass.callWS({ type: "network_panel/inventory" });
+      this._watchTopology();
       this._history = null;
       this._fetchHistory();
     } catch (err) {
@@ -473,11 +516,56 @@ export class NetworkPanel extends HTMLElement {
     }
   }
 
+  _stopTopology() {
+    const watch = this._watch;
+    this._watch = null;
+    this._topology = null;
+    for (const stop of watch?.stops || []) Promise.resolve().then(stop).catch(() => {});
+  }
+
+  async _watchTopology() {
+    this._stopTopology();
+    const inv = this._inv;
+    if (!this.isConnected || !inv || ![...inv.routers, ...inv.switches].some(d => ["unifi", "unifi_insights"].includes(d.platform))
+        || !this._hass.config?.components?.includes("unifi_insights")) return;
+    const watch = this._watch = { stops: [] };
+    const sites = new Map();
+    try {
+      const sources = await this._hass.callWS({ type: "unifi_insights/topology/sources" });
+      if (this._watch !== watch) return;
+      for (const { entry_id, sites: selected } of sources) for (const site of selected) {
+        const update = snapshot => {
+          if (this._watch !== watch) return;
+          sites.set(site, snapshot);
+          try {
+            this._topology = networkTopology(inv, this._hass.devices, sites.values());
+          } catch {
+            this._topology = null;
+          }
+          const graph = this._topology;
+          const key = graph && JSON.stringify([graph.gateway?.id, ...Array.from(graph.parents, ([d, p]) => [d.id, p.id])]);
+          if (key !== watch.key) {
+            watch.key = key;
+            this._render(true);
+          }
+        };
+        this._hass.connection.subscribeMessage(update, {
+          type: "unifi_insights/topology/subscribe", entry_id, site_id: site.id, max_clients: 0,
+        }).then(stop => {
+          if (this._watch !== watch) return stop();
+          watch.stops.push(stop);
+        }).catch(() => {});
+      }
+    } catch { /* Older Insights versions have no topology API. */ }
+  }
+
   connectedCallback() {
+    if (this._inv && !this._watch) this._watchTopology();
     if (!this._fold && this.shadowRoot?.querySelector?.(".banner")) this._attachFold();
   }
 
   disconnectedCallback() {
+    this._stopTopology();
     this._fold?.detach();
     this._fold = null;
   }
@@ -589,7 +677,8 @@ export class NetworkPanel extends HTMLElement {
       night: !!this._hass.themes?.darkMode,
       box: box ? networkBoxPicture(box) : "",
       switches: (inv?.switches || []).map((s) => this._switchPorts(s)),
-      router: inv ? networkRouterPicture(inv.routers[0]) : "",
+      router: inv ? networkRouterPicture(this._topology?.gateway || inv.routers[0]) : "",
+      gatewayFirst: !!this._topology?.gateway,
       wifi: (inv?.wifi || []).some((id) => networkWifiOn(this._st(id))),
       online: online !== false,
     });
