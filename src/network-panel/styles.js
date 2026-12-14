@@ -98,6 +98,17 @@ tr:last-child td { border-bottom:0; }
 .sect { margin:14px 0 8px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; font-size:11px; }
 .plan { padding:14px; }
 .pnodes { display:flex; align-items:stretch; gap:0; overflow-x:auto; scrollbar-width:thin; }
+.pnodes.tree, .tree .branch { display:flex; align-items:center; }
+.tree .branch { flex:none; }
+.tree .pnode { flex:none; width:160px; }
+.tree .children { display:grid; gap:6px; position:relative; }
+.tree .children::before { content:""; position:absolute; top:50%; width:11px; border-top:2px dotted #9aa7c7; }
+.tree .children > .branch > .plink { margin-left:10px; flex-basis:12px; }
+.tree .children > .branch { position:relative; }
+.tree .children > .branch::before { content:""; position:absolute; left:10px; top:-3px; bottom:-3px; border-left:2px dotted #9aa7c7; }
+.tree .children > .branch:first-child::before { top:50%; }
+.tree .children > .branch:last-child::before { bottom:50%; }
+.tree .branch + .branch.root { margin-left:14px; }
 .pnode { flex:1 1 0; min-width:150px; border:0; border-radius:10px; background:var(--nw-soft); padding:10px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:2px; }
 .pnode:hover { background:color-mix(in srgb, var(--nw-accent) 8%, var(--nw-soft)); }
 .pnode b { font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:6px; }

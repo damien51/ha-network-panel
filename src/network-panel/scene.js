@@ -22,7 +22,7 @@ export const networkPlace = (svg, x, y, w, h) =>
  * ({ label, state }) per switch (three drawn at most); `router`: the router picture or ""; `wifi`: a Wi-Fi network is
  * on; `online`: the internet link is up (the cable's colour).
  */
-export const networkSceneSvg = ({ night, box, switches, router, wifi, online }) => {
+export const networkSceneSvg = ({ night, box, switches, router, wifi, online, gatewayFirst = false }) => {
   const c = night ? NETWORK_SCENE.night : NETWORK_SCENE.day;
   let s = `<rect width="560" height="90" fill="${c.sky}"/>`;
   if (night) {
@@ -53,14 +53,15 @@ export const networkSceneSvg = ({ night, box, switches, router, wifi, online }) 
   // The switches, stacked in a rack
   const drawn = switches.slice(0, 3);
   if (drawn.length) {
+    const x = gatewayFirst ? 446 : 338;
     const h = 15;
     const top = 80 - 6 - drawn.length * (h + 3);
-    s += `<rect x="338" y="${top - 3}" width="104" height="${80 - top + 3}" rx="3" fill="${c.rack}" stroke="${c.rackEdge}" stroke-width="1.5"/>`;
+    s += `<rect x="${x}" y="${top - 3}" width="104" height="${80 - top + 3}" rx="3" fill="${c.rack}" stroke="${c.rackEdge}" stroke-width="1.5"/>`;
     drawn.forEach((ports, i) => {
-      s += networkPlace(networkChassisSvg(ports, `scene${i}`), 342, top + i * (h + 3), 96, h);
+      s += networkPlace(networkChassisSvg(ports, `scene${i}`), x + 4, top + i * (h + 3), 96, h);
     });
   }
-  if (router) s += `<image href="${networkEsc(router)}" x="446" y="26" width="104" height="54" preserveAspectRatio="xMidYMax meet"/>`;
+  if (router) s += `<image href="${networkEsc(router)}" x="${gatewayFirst ? 338 : 446}" y="26" width="104" height="54" preserveAspectRatio="xMidYMax meet"/>`;
   s += `<rect y="80" width="560" height="10" fill="${c.floor}"/>`;
   return `<svg class="scene" viewBox="0 0 560 90" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">${s}</svg>`;
 };

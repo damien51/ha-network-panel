@@ -149,6 +149,19 @@ Object.assign(NetworkPanel.prototype, {
       const upd = this._st(r.entities.update)?.state === "on";
       nodes.push(this._pnode(`<img src="${networkEsc(networkRouterPicture(r))}" alt="">`, r.name, [clients !== null && clients > 0 ? this._t("clients_n", { n: networkNum(lang, clients) }) : r.model, r.sw_version ? `${this._t("firmware")} ${r.sw_version}` : ""], upd ? "warn" : "ok", upd ? this._t("update_available") : this._t("healthy"), "wifi"));
     }
+    if (this._topology) {
+      const { gateway, children, parents } = this._topology;
+      const gear = [...inv.switches, ...inv.routers];
+      const cards = new Map(gear.map((d, i) => [d, nodes[i + (box ? 2 : 0)]]));
+      const link = '<span class="plink" aria-hidden="true"></span>';
+      const branch = (d, root = false) => {
+        const kids = children.get(d);
+        return `<div class="branch${root ? " root" : ""}">${root ? "" : link}${cards.get(d)}${kids ? `<div class="children">${kids.map(k => branch(k)).join("")}</div>` : ""}</div>`;
+      };
+      const roots = gear.filter(d => !parents.has(d) && d !== gateway);
+      const head = box ? nodes.slice(0, 2).join(link) : "";
+      return `<div class="c plan"><div class="pnodes tree">${head}${gateway ? branch(gateway, !box) : ""}${roots.map(d => branch(d, true)).join("")}</div></div>`;
+    }
     return nodes.length ? `<div class="c plan"><div class="pnodes">${nodes.join('<span class="plink" aria-hidden="true"></span>')}</div></div>` : "";
   },
 
